@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { extractJsonObject } from "../lib/extract/json";
-import { parseStrictInvoice } from "../lib/extract/strict";
+import { parseStrictInvoice, taxIdDigitKey } from "../lib/extract/strict";
 
 const invoice = {
   supplier_legal_name: "Harbor Supplies Co., Ltd.",
@@ -40,5 +40,19 @@ describe("model JSON extraction", () => {
     const parsed = parseStrictInvoice(JSON.stringify(thin));
     expect(parsed.ok).toBe(false);
     if (!parsed.ok) expect(parsed.reason).toBe("missing_fields");
+  });
+
+  it("restores a JSON-number tax id that dropped the Thai leading zero", () => {
+    const payload = { ...invoice, supplier_tax_id: 105560000001 };
+    const parsed = parseStrictInvoice(JSON.stringify(payload));
+    expect(parsed.ok).toBe(true);
+    if (!parsed.ok) return;
+    expect(parsed.invoice.supplierTaxId).toBe("0105560000001");
+    expect(taxIdDigitKey(parsed.invoice.supplierTaxId ?? "")).toBe(taxIdDigitKey("0105560000001"));
+  });
+
+  it("folds a 12-digit tax id onto the stored 13-digit Harbor id", () => {
+    expect(taxIdDigitKey("105560000001")).toBe(taxIdDigitKey("0105560000001"));
+    expect(taxIdDigitKey("010-5560-000001")).not.toBe(taxIdDigitKey("0105560000001"));
   });
 });

@@ -137,12 +137,12 @@ function parseJsonInvoice(text: string): StrictParseResult {
         lineTotalMinor: asBig(item.line_total_minor),
       };
     });
-    const tax = row.supplier_tax_id == null ? "" : String(row.supplier_tax_id);
+    const tax = asTaxId(row.supplier_tax_id);
     return {
       ok: true,
       invoice: {
         supplierLegalName: String(row.supplier_legal_name),
-        supplierTaxId: tax.trim() ? tax.trim() : null,
+        supplierTaxId: tax ? tax : null,
         supplierCountryCode: String(row.supplier_country_code ?? ""),
         invoiceNumber: String(row.invoice_number),
         issueDate: String(row.issue_date),
@@ -169,6 +169,24 @@ function asBig(value: unknown): bigint {
   }
   if (typeof value === "string" && /^-?\d+$/.test(value)) return BigInt(value);
   throw new Error("not_integer");
+}
+
+/** JSON numbers cannot encode a leading zero. A 13-digit Thai tax ID therefore arrives as 12 digits. */
+export function asTaxId(value: unknown): string {
+  if (value == null) return "";
+  if (typeof value === "number") {
+    if (!Number.isSafeInteger(value) || value < 0) return String(value).trim();
+    const digits = String(value);
+    if (digits.length === 12) return `0${digits}`;
+    return digits;
+  }
+  return String(value).trim();
+}
+
+/** Fold JSON-number / typed leading zeros so 105560000001 matches stored 0105560000001. */
+export function taxIdDigitKey(taxId: string): string {
+  if (!/^\d+$/.test(taxId)) return taxId;
+  return taxId.replace(/^0+/, "") || "0";
 }
 
 function asInt(value: unknown): number {

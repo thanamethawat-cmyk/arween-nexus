@@ -6,6 +6,9 @@ import { VANTA_TAX_ID } from "./samples";
 import type { EvidenceHit } from "./tavily/fixtures";
 import type { BootstrapView, DecisionListItem, DecisionView } from "./view";
 
+/** All-digit tax IDs match after stripping leading zeros (JSON numbers drop the Thai leading 0). */
+const TAX_ID_MATCH = `(tax_id = $TAX OR (tax_id ~ '^[0-9]+$' AND $TAX ~ '^[0-9]+$' AND ltrim(tax_id, '0') = ltrim($TAX, '0') AND ltrim($TAX, '0') <> ''))`;
+
 const globalForPg = globalThis as unknown as { arweenPool?: Pool };
 
 export function getPool(): Pool {
@@ -454,7 +457,8 @@ export async function findCounterpartyId(businessId: string, taxId: string | nul
   if (taxId) {
     const found = await pool.query<{ counterparty_id: string }>(
       `SELECT counterparty_id FROM counterparties
-       WHERE business_id = $1 AND tax_id = $2 AND role = 'supplier'`,
+       WHERE business_id = $1 AND role = 'supplier'
+         AND ${TAX_ID_MATCH.replaceAll("$TAX", "$2")}`,
       [businessId, taxId],
     );
     if (found.rows[0]) return found.rows[0].counterparty_id;
@@ -489,7 +493,8 @@ export async function voidReplayInvoices(businessId: string, taxId: string, invo
        AND anchor = false
        AND status <> 'void'
        AND counterparty_id IN (
-         SELECT counterparty_id FROM counterparties WHERE business_id = $1 AND tax_id = $3
+         SELECT counterparty_id FROM counterparties
+         WHERE business_id = $1 AND ${TAX_ID_MATCH.replaceAll("$TAX", "$3")}
        )`,
     [businessId, invoiceNumber, taxId],
   );
@@ -745,7 +750,8 @@ async function upsertCounterparty(client: PoolClient, businessId: string, invoic
   if (invoice.supplierTaxId) {
     const found = await client.query<{ counterparty_id: string }>(
       `SELECT counterparty_id FROM counterparties
-       WHERE business_id = $1 AND tax_id = $2 AND role = 'supplier'`,
+       WHERE business_id = $1 AND role = 'supplier'
+         AND ${TAX_ID_MATCH.replaceAll("$TAX", "$2")}`,
       [businessId, invoice.supplierTaxId],
     );
     if (found.rows[0]) return found.rows[0].counterparty_id;
