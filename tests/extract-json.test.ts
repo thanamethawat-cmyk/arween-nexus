@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { extractJsonObject } from "../lib/extract/json";
-import { parseStrictInvoice } from "../lib/extract/strict";
+import { invoiceNumberKey, parseStrictInvoice } from "../lib/extract/strict";
 
 const invoice = {
   supplier_legal_name: "Harbor Supplies Co., Ltd.",
@@ -33,6 +33,21 @@ describe("model JSON extraction", () => {
     const parsed = parseStrictInvoice(JSON.stringify(extractJsonObject(text)));
     expect(parsed.ok).toBe(true);
     if (parsed.ok) expect(parsed.invoice.invoiceNumber).toBe("INV-1044");
+  });
+
+  it("trims padded JSON invoice numbers and folds case for RULE-INV-001", () => {
+    const padded = { ...invoice, invoice_number: " INV-1044 " };
+    const lower = { ...invoice, invoice_number: "inv-1044" };
+    const parsedPadded = parseStrictInvoice(JSON.stringify(padded));
+    const parsedLower = parseStrictInvoice(JSON.stringify(lower));
+    expect(parsedPadded.ok).toBe(true);
+    expect(parsedLower.ok).toBe(true);
+    if (parsedPadded.ok) expect(parsedPadded.invoice.invoiceNumber).toBe("INV-1044");
+    if (parsedLower.ok) expect(parsedLower.invoice.invoiceNumber).toBe("inv-1044");
+    expect(invoiceNumberKey("INV-1044")).toBe("inv-1044");
+    expect(invoiceNumberKey(" INV-1044 ")).toBe("inv-1044");
+    expect(invoiceNumberKey("inv-1044")).toBe("inv-1044");
+    expect(invoiceNumberKey("INV-1045")).not.toBe(invoiceNumberKey("INV-1044"));
   });
 
   it("does not invent an amount when the object is missing money fields", () => {
