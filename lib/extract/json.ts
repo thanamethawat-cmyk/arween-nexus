@@ -1,11 +1,20 @@
+import { parseStrictInvoice } from "./strict";
+
 /** Pull one invoice object out of a model reply. Does not fill in missing amounts. */
 export function extractJsonObject(text: string): unknown {
   const stripped = stripModelChrome(text);
   const candidates = jsonObjects(stripped);
-  const invoice = [...candidates].reverse().find(isInvoiceShaped);
+  const invoice = [...candidates].reverse().find(isCompleteInvoice);
   if (invoice) return invoice;
+  const shaped = [...candidates].reverse().find(isInvoiceShaped);
+  if (shaped) return shaped;
   if (candidates.length) return candidates[candidates.length - 1];
   throw new Error("model_json_missing");
+}
+
+function isCompleteInvoice(value: unknown): boolean {
+  if (!isInvoiceShaped(value)) return false;
+  return parseStrictInvoice(JSON.stringify(value)).ok;
 }
 
 export function stripModelChrome(text: string): string {

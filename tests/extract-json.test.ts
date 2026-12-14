@@ -41,4 +41,15 @@ describe("model JSON extraction", () => {
     expect(parsed.ok).toBe(false);
     if (!parsed.ok) expect(parsed.reason).toBe("missing_fields");
   });
+
+  it("keeps the parent invoice when a nested supplier object is also invoice-shaped", () => {
+    const wrapped = { ...invoice, supplier: { supplier_legal_name: "Harbor Supplies Co., Ltd." } };
+    const parsed = parseStrictInvoice(JSON.stringify(extractJsonObject(JSON.stringify(wrapped))));
+    expect(parsed.ok).toBe(true);
+    if (parsed.ok) {
+      expect(parsed.invoice.invoiceNumber).toBe("INV-1044");
+      expect(parsed.invoice.totalMinor).toBe(3_745_000n);
+      expect(parsed.invoice.supplierLegalName).toBe("Harbor Supplies Co., Ltd.");
+    }
+  });
 });
