@@ -18,6 +18,30 @@ const REQUIRED = [
   "CONFIDENCE_BPS",
 ] as const;
 
+/**
+ * RULE-INV-001 key. json_object extracts often emit INV-1044 as the JSON
+ * number 1044 (or the string "1044"), which would otherwise miss the stored
+ * Harbor bill and PAY twice.
+ */
+export function invoiceNumberKey(value: string): string {
+  const compact = value.trim().toLowerCase().replace(/[^a-z0-9]+/g, "");
+  const core = compact.replace(/^[a-z]+/, "");
+  return core || compact;
+}
+
+/** PostgreSQL equivalent of invoiceNumberKey, for rows stored before parse-time folding. */
+export const INVOICE_NUMBER_KEY_SQL = `COALESCE(
+  NULLIF(
+    regexp_replace(
+      regexp_replace(lower(btrim(invoice_number)), '[^a-z0-9]+', '', 'g'),
+      '^[a-z]+',
+      ''
+    ),
+    ''
+  ),
+  regexp_replace(lower(btrim(invoice_number)), '[^a-z0-9]+', '', 'g')
+)`;
+
 /** Reads an explicit labeled invoice. It copies integers; it does not calculate totals. */
 export function parseStrictInvoice(text: string): StrictParseResult {
   const trimmed = text.trim();
@@ -51,7 +75,7 @@ export function parseStrictInvoice(text: string): StrictParseResult {
         supplierLegalName: fields.get("SUPPLIER") ?? "",
         supplierTaxId: tax.length ? tax : null,
         supplierCountryCode: fields.get("COUNTRY") ?? "",
-        invoiceNumber: fields.get("INVOICE_NUMBER") ?? "",
+        invoiceNumber: (fields.get("INVOICE_NUMBER") ?? "").trim(),
         issueDate: fields.get("ISSUE_DATE") ?? "",
         dueDate: fields.get("DUE_DATE") ?? "",
         currency: fields.get("CURRENCY") ?? "",
@@ -144,7 +168,7 @@ function parseJsonInvoice(text: string): StrictParseResult {
         supplierLegalName: String(row.supplier_legal_name),
         supplierTaxId: tax.trim() ? tax.trim() : null,
         supplierCountryCode: String(row.supplier_country_code ?? ""),
-        invoiceNumber: String(row.invoice_number),
+        invoiceNumber: String(row.invoice_number).trim(),
         issueDate: String(row.issue_date),
         dueDate: String(row.due_date),
         currency: String(row.currency),
