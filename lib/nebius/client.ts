@@ -63,7 +63,7 @@ export async function nebiusChat(options: {
   } catch {
     throw new NebiusError("Token Factory returned a non-JSON body", 502);
   }
-  const text = readContent(parsed);
+  const text = readChatContent(parsed);
   if (!text) throw new NebiusError("Token Factory returned an empty completion", 502);
   const usage = readUsage(parsed);
   try {
@@ -91,11 +91,16 @@ async function postChat(
   });
 }
 
-function readContent(payload: unknown): string {
+/**
+ * Nemotron puts the invoice JSON in `message.content`. Thoughts live in
+ * `message.reasoning` and share the completion budget. Using reasoning as the
+ * extract would accept a schema-valid sketch from the chain of thought.
+ */
+export function readChatContent(payload: unknown): string {
   if (!payload || typeof payload !== "object") return "";
   const choices = (payload as { choices?: unknown }).choices;
   if (!Array.isArray(choices) || !choices[0] || typeof choices[0] !== "object") return "";
-  const message = (choices[0] as { message?: { content?: unknown; reasoning?: unknown } }).message;
+  const message = (choices[0] as { message?: { content?: unknown } }).message;
   const content = message?.content;
   if (typeof content === "string" && content.trim()) return content;
   if (Array.isArray(content)) {
@@ -105,7 +110,7 @@ function readContent(payload: unknown): string {
       .trim();
     if (text) return text;
   }
-  return typeof message?.reasoning === "string" ? message.reasoning : "";
+  return "";
 }
 
 function readUsage(payload: unknown): TokenUsage {
