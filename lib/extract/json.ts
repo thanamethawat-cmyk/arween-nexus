@@ -14,8 +14,12 @@ export function stripModelChrome(text: string): string {
     .replace(/<\|think\|>[\s\S]*?<\|\/think\|>/gi, "")
     .replace(/<\/?think>/gi, "")
     .replace(/<\|\/?think\|>/gi, "");
-  const fence = withoutThink.match(/```(?:json)?\s*([\s\S]*?)```/i);
-  return (fence?.[1] ?? withoutThink).trim();
+  // Keep every fenced body. Taking only the first fence hid a later complete invoice
+  // after json_object mode fell back and the model emitted a draft fence then a final one.
+  const fences = [...withoutThink.matchAll(/```(?:json)?\s*([\s\S]*?)```/gi)].map((match) => match[1]?.trim() ?? "");
+  if (fences.length > 1) return fences.filter(Boolean).join("\n");
+  if (fences.length === 1 && fences[0]) return fences[0];
+  return withoutThink.replace(/```(?:json)?/gi, "").trim();
 }
 
 function isInvoiceShaped(value: unknown): boolean {

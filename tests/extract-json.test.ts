@@ -41,4 +41,29 @@ describe("model JSON extraction", () => {
     expect(parsed.ok).toBe(false);
     if (!parsed.ok) expect(parsed.reason).toBe("missing_fields");
   });
+
+  it("does not keep a schema-valid draft fence when a later fence has the printed total", () => {
+    const draft = {
+      ...invoice,
+      subtotal_minor: "9000000",
+      vat_minor: "630000",
+      total_minor: "9630000",
+      lines: [
+        {
+          line_no: 1,
+          description: "Cartons",
+          quantity_millis: "100000",
+          unit_price_minor: "90000",
+          line_total_minor: "9000000",
+        },
+      ],
+    };
+    const wrapped = `Draft:\n\`\`\`json\n${JSON.stringify(draft)}\n\`\`\`\nFinal:\n\`\`\`json\n${JSON.stringify(invoice)}\n\`\`\``;
+    const parsed = parseStrictInvoice(JSON.stringify(extractJsonObject(wrapped)));
+    expect(parsed.ok).toBe(true);
+    if (parsed.ok) {
+      expect(parsed.invoice.totalMinor).toBe(3745000n);
+      expect(parsed.invoice.invoiceNumber).toBe("INV-1044");
+    }
+  });
 });
