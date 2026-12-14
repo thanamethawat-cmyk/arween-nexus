@@ -20,7 +20,7 @@ const REQUIRED = [
 
 /** Reads an explicit labeled invoice. It copies integers; it does not calculate totals. */
 export function parseStrictInvoice(text: string): StrictParseResult {
-  const trimmed = text.trim();
+  const trimmed = text.replace(/^\uFEFF/, "").trim();
   if (trimmed.startsWith("{")) return parseJsonInvoice(trimmed);
 
   const fields = new Map<string, string>();
@@ -177,4 +177,15 @@ function asInt(value: unknown): number {
     throw new Error("unsafe_integer");
   }
   return Number(parsed);
+}
+
+/**
+ * A JSON upload is already the invoice. labeledIntegerDrift only inspects LINE:
+ * rows, so a schema-valid Nemotron rewrite of JSON would still be paid.
+ */
+export function jsonSourceInvoice(text: string): InvoiceInput | null {
+  const trimmed = text.replace(/^\uFEFF/, "").trim();
+  if (!trimmed.startsWith("{")) return null;
+  const parsed = parseStrictInvoice(trimmed);
+  return parsed.ok ? parsed.invoice : null;
 }

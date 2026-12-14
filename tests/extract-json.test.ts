@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { extractJsonObject } from "../lib/extract/json";
-import { parseStrictInvoice } from "../lib/extract/strict";
+import { jsonSourceInvoice, parseStrictInvoice } from "../lib/extract/strict";
+import { invoiceToText, sampleInvoices } from "../lib/samples";
 
 const invoice = {
   supplier_legal_name: "Harbor Supplies Co., Ltd.",
@@ -40,5 +41,31 @@ describe("model JSON extraction", () => {
     const parsed = parseStrictInvoice(JSON.stringify(thin));
     expect(parsed.ok).toBe(false);
     if (!parsed.ok) expect(parsed.reason).toBe("missing_fields");
+  });
+});
+
+describe("json source invoice", () => {
+  it("keeps uploaded JSON amounts so a Nemotron copy cannot replace them", () => {
+    const parsed = jsonSourceInvoice(JSON.stringify(invoice));
+    expect(parsed?.totalMinor).toBe(3745000n);
+    expect(parsed?.vatMinor).toBe(245000n);
+    expect(parsed?.invoiceNumber).toBe("INV-1044");
+    expect(parsed?.lines).toHaveLength(1);
+  });
+
+  it("reads a BOM-prefixed JSON object", () => {
+    expect(jsonSourceInvoice(`\uFEFF${JSON.stringify(invoice)}`)?.totalMinor).toBe(3745000n);
+  });
+
+  it("returns null for labeled LINE text so Nemotron extract still runs", () => {
+    expect(jsonSourceInvoice(invoiceToText(sampleInvoices.A))).toBeNull();
+  });
+
+  it("returns null for unlabeled prose that is not a JSON object", () => {
+    expect(jsonSourceInvoice("Harbor Supplies INV-1044 Total 37,450.00 THB")).toBeNull();
+  });
+
+  it("returns null when the JSON object is missing money fields", () => {
+    expect(jsonSourceInvoice('{"invoice_number":"INV-1","supplier_legal_name":"A"}')).toBeNull();
   });
 });

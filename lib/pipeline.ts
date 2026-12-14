@@ -5,7 +5,7 @@ import { RULE_IDS, type InvoiceInput } from "./engine/types";
 import { extractJsonObject } from "./extract/json";
 import { hasInvoiceSignal, SCHEMA_REJECTED, UNREADABLE_INVOICE } from "./extract/readable";
 import { MIN_PDF_TEXT_CHARS } from "./upload-limits";
-import { parseStrictInvoice } from "./extract/strict";
+import { jsonSourceInvoice, parseStrictInvoice } from "./extract/strict";
 import { EXTRACT_SYSTEM, EXPLAIN_SYSTEM, TRANSCRIBE_SYSTEM, NebiusError, nebiusChat } from "./nebius/client";
 import { appConfig } from "./env";
 import {
@@ -237,6 +237,21 @@ async function extractInvoice(input: {
         completionTokens: transcribed.usage.completionTokens,
       });
       if (!readable) return { invoice: null, invocations, error: UNREADABLE_INVOICE };
+    }
+    const fromJson = jsonSourceInvoice(text);
+    if (fromJson) {
+      invocations.push({
+        purpose: "extract",
+        provider: "strict",
+        modelId: "json-source",
+        accepted: true,
+        latencyMs: 0,
+        error: null,
+        responseExcerpt: text.slice(0, 1500),
+        promptTokens: null,
+        completionTokens: null,
+      });
+      return { invoice: fromJson, invocations };
     }
     const userText = text.slice(0, 40_000);
     if (!hasInvoiceSignal(userText)) {
