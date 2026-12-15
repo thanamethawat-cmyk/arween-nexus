@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { extractJsonObject } from "../lib/extract/json";
-import { parseStrictInvoice } from "../lib/extract/strict";
+import { labeledIntegerDrift, parseStrictInvoice, usableExtract } from "../lib/extract/strict";
+import { invoiceToText, sampleInvoices } from "../lib/samples";
 
 const invoice = {
   supplier_legal_name: "Harbor Supplies Co., Ltd.",
@@ -40,5 +41,45 @@ describe("model JSON extraction", () => {
     const parsed = parseStrictInvoice(JSON.stringify(thin));
     expect(parsed.ok).toBe(false);
     if (!parsed.ok) expect(parsed.reason).toBe("missing_fields");
+  });
+});
+
+const rewrittenLineAmounts = {
+  ...sampleInvoices.A,
+  lines: sampleInvoices.A.lines.map((line, index) =>
+    index === 0
+      ? { ...line, quantityMillis: 1_000n, unitPriceMinor: 1_000_000n, lineTotalMinor: 1_000_000n }
+      : line,
+  ),
+};
+
+function withMarkdownTablePipes(source: string): string {
+  return source
+    .split("\n")
+    .map((line) => {
+      if (!line.startsWith("LINE:")) return line;
+      return `LINE: | ${line.slice("LINE:".length).trim()} |`;
+    })
+    .join("\n");
+}
+
+describe("labeled LINE drift", () => {
+  it("returns null when extractor LINE integers match the paste", () => {
+    expect(labeledIntegerDrift(invoiceToText(sampleInvoices.A), sampleInvoices.A)).toBeNull();
+  });
+
+  it("still compares LINE integers when rows are markdown-table wrapped", () => {
+    const source = withMarkdownTablePipes(invoiceToText(sampleInvoices.A));
+    expect(labeledIntegerDrift(source, sampleInvoices.A)).toBeNull();
+    expect(labeledIntegerDrift(source, rewrittenLineAmounts)).toBe(
+      "LINE 1 quantity_millis is printed as 100000. The JSON returned 1000.",
+    );
+  });
+
+  it("does not fall back to a drifted markdown-table extract after retries", () => {
+    const source = withMarkdownTablePipes(invoiceToText(sampleInvoices.A));
+    const drift = labeledIntegerDrift(source, rewrittenLineAmounts);
+    expect(usableExtract(rewrittenLineAmounts, drift)).toBeNull();
+    expect(usableExtract(sampleInvoices.A, labeledIntegerDrift(source, sampleInvoices.A))).toBe(sampleInvoices.A);
   });
 });

@@ -178,3 +178,53 @@ function asInt(value: unknown): number {
   }
   return Number(parsed);
 }
+
+/** Schema-valid JSON that rewrote printed LINE integers must not be paid. */
+export function usableExtract(invoice: InvoiceInput | null, drift: string | null): InvoiceInput | null {
+  if (!invoice || drift) return null;
+  return invoice;
+}
+
+/**
+ * Markdown tables wrap LINE cells: `LINE: | 1 | desc | qty | price | total |`.
+ * Leading/trailing empty pipe cells made `split("|")` return 7 fields, so the
+ * integer check skipped the row and a schema-valid rewrite could still PAY.
+ */
+function labeledLineFields(body: string): string[] | null {
+  const parts = body.split("|").map((part) => part.trim());
+  while (parts.length && parts[0] === "") parts.shift();
+  while (parts.length && parts[parts.length - 1] === "") parts.pop();
+  if (parts.length === 5) return parts;
+  return null;
+}
+
+/**
+ * Compare extractor LINE integers to labeled LINE rows.
+ * Null means there is no labeled LINE conflict (unlabeled source, or an exact copy).
+ */
+export function labeledIntegerDrift(source: string, invoice: InvoiceInput): string | null {
+  const printed: string[][] = [];
+  for (const rawLine of source.split(/\r?\n/)) {
+    const line = rawLine.trim();
+    if (!line.startsWith("LINE:")) continue;
+    const parts = labeledLineFields(line.slice("LINE:".length));
+    if (parts) printed.push(parts);
+  }
+  if (printed.length === 0 || printed.length !== invoice.lines.length) return null;
+  for (let index = 0; index < printed.length; index += 1) {
+    const parts = printed[index] ?? [];
+    const line = invoice.lines[index];
+    if (!line) return null;
+    const expected: Array<[string, string, string]> = [
+      ["quantity_millis", parts[2] ?? "", line.quantityMillis.toString()],
+      ["unit_price_minor", parts[3] ?? "", line.unitPriceMinor.toString()],
+      ["line_total_minor", parts[4] ?? "", line.lineTotalMinor.toString()],
+    ];
+    for (const [field, printedValue, copied] of expected) {
+      if (printedValue !== copied) {
+        return `LINE ${index + 1} ${field} is printed as ${printedValue}. The JSON returned ${copied}.`;
+      }
+    }
+  }
+  return null;
+}
