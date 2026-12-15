@@ -158,6 +158,23 @@ describe("reject-first and warn rules", () => {
     expect(result.winningRuleId).toBe("RULE-PAY-001");
     expect(result.findings.find((row) => row.ruleId === "RULE-PRICE-001")?.status).toBe("fail");
   });
+
+  it("would PAY a 21,400 THB rewrite of sample A if extra-column LINE rows skipped drift", () => {
+    const invoice = {
+      ...sampleInvoices.A,
+      subtotalMinor: 2_000_000n,
+      vatMinor: 140_000n,
+      totalMinor: 2_140_000n,
+      lines: [
+        { lineNo: 1, description: "Cartons", quantityMillis: 1_000n, unitPriceMinor: 1_000_000n, lineTotalMinor: 1_000_000n },
+        { lineNo: 2, description: "Tape rolls", quantityMillis: 1_000n, unitPriceMinor: 1_000_000n, lineTotalMinor: 1_000_000n },
+      ],
+    };
+    const result = decide(inputFor("A", { invoice }));
+    expect(result.outcome).toBe("PAY");
+    expect(result.winningRuleId).toBe("RULE-PAY-001");
+    expect(result.findings.find((row) => row.ruleId === "RULE-INV-002")?.status).toBe("pass");
+  });
 });
 
 describe("hallucination validator", () => {
